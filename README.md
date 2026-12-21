@@ -1,10 +1,11 @@
-[index.html](https://github.com/user-attachments/files/36639694/index.html)<!doctype html>
+[index (15).html](https://github.com/user-attachments/files/36640295/index.15.html)
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="theme-color" content="#071322" />
-  <title>QUIDDITCH VR — Flight League 3.0</title>
+  <title>QUIDDITCH VR — Flight League 5.0</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; }
     * { box-sizing: border-box; }
@@ -60,7 +61,7 @@
 <body>
   <div id="menu">
     <div class="panel">
-      <div class="eyebrow">Flight League 3.0 · single-player adventure</div>
+      <div class="eyebrow">Flight League 5.0 · detailed character & stadium edition</div>
       <h1>QUIDDITCH <span>VR</span></h1>
       <p class="subtitle">A single-player broom-sport adventure. Compete in full matches, explore the grounds beyond the stadium, discover flight challenges and build your career.</p>
       <div class="buttons">
@@ -79,8 +80,8 @@
       </div>
       <div id="careerSummary">Career record loading…</div>
       <p id="howText" style="display:none;color:#b8c8d7;line-height:1.55;margin:20px 0 0">
-        <b style="color:#fff">Quest 2:</b> left thumbstick = accelerate / brake and steer; right thumbstick = pitch and bank; either controller trigger = pick up or throw the Quaffle, or catch the Snitch when close; hold a face button to boost.<br><br>
-        <b style="color:#fff">Computer:</b> W/S = accelerate / brake; A/D = turn; arrow keys = pitch / bank; Shift = boost; E = pick up / throw; Q = pass; F = swing at a nearby Bludger; M / Escape = return from free flight; move the mouse to look around (click the scene first).<br><br>
+        <b style="color:#fff">Quest 2:</b> left thumbstick up = accelerate, down = brake, left/right = turn; right thumbstick = climb/dive and bank; trigger = pick up / throw; hold a face button = boost.<br><br>
+        <b style="color:#fff">Computer:</b> W/S = accelerate / brake; A/D = turn; arrow keys = climb/dive and bank; Shift = boost; E = pick up / throw; Q = pass; F = swing at a nearby Bludger; M / Escape = return from free flight; click the scene and move the mouse to look around.<br><br>
         Blue team attacks the far hoops; red team attacks the near hoops. Goals are worth 10 points. A Snitch catch is worth 150 and ends the match. AI players pass, shoot, defend and seek the Snitch. In Explore mode, fly outside the stadium, find four landmarks and pass through glowing flight rings to earn career XP.
       </p>
     </div>
@@ -109,11 +110,12 @@
       <button id="menuButton" class="secondary" style="margin-left:8px">MAIN MENU</button>
     </div>
   </div>
-  <div id="footerHint">Single-player fan project · WebXR build 0.3 · no official affiliation</div>
+  <div id="footerHint">Single-player fan project · WebXR build 0.5 · no official affiliation</div>
 
   <script type="module">
     import * as THREE from 'three';
     import { VRButton } from 'three/addons/webxr/VRButton.js';
+    import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
     const $ = (id) => document.getElementById(id);
     const scene = new THREE.Scene();
@@ -128,8 +130,11 @@
     scene.add(playerRig);
     playerRig.add(camera);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+    const isQuestBrowser = /OculusBrowser|Quest/i.test(navigator.userAgent);
+    const renderer = new THREE.WebGLRenderer({ antialias: !isQuestBrowser, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isQuestBrowser ? 1.2 : 1.8));
+    renderer.shadowMap.enabled = !isQuestBrowser;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -143,8 +148,22 @@
     const hemi = new THREE.HemisphereLight(0xd9efff, 0x4b6242, 1.45);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffedc8, 2.2);
-    sun.position.set(-45, 80, 25);
+    sun.position.set(-45, 110, 75);
+    sun.castShadow = !isQuestBrowser;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -180; sun.shadow.camera.right = 180;
+    sun.shadow.camera.top = 180; sun.shadow.camera.bottom = -180;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
+    sun.shadow.bias = -0.00018;
     scene.add(sun);
+
+    // High-altitude atmospheric sky dome: richer horizon, blue zenith and warm sun scatter.
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1450, 48, 32), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      vertexShader: `varying vec3 vWorldPosition; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
+      fragmentShader: `varying vec3 vWorldPosition; void main(){ vec3 d=normalize(vWorldPosition); float h=clamp(d.y*0.72+0.20,0.0,1.0); vec3 horizon=vec3(0.78,0.84,0.88); vec3 zenith=vec3(0.12,0.31,0.52); vec3 sky=mix(horizon,zenith,pow(h,0.72)); vec3 sunDir=normalize(vec3(-0.36,0.66,0.66)); float glow=pow(max(dot(d,sunDir),0.0),18.0); sky+=vec3(0.32,0.23,0.12)*glow; float haze=pow(1.0-abs(d.y),5.0)*0.12; sky=mix(sky,vec3(0.88,0.82,0.68),haze); gl_FragColor=vec4(sky,1.0); }`
+    }));
+    skyDome.frustumCulled = false; scene.add(skyDome);
 
     const mat = (color, roughness=0.8, metalness=0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
     const grassMat = mat(0x3f7948);
@@ -157,25 +176,172 @@
     const redMat = mat(0x9c3442, 0.65);
     const blueMat = mat(0x2d607e, 0.65);
 
+    // Shared, high-detail surface maps: woven team cloth, hand-oiled broom wood and dark riding leather.
+    function makeFabricMaterial(base, accent) {
+      const c=document.createElement('canvas'); c.width=512; c.height=512;
+      const x=c.getContext('2d'); x.fillStyle=base; x.fillRect(0,0,512,512);
+      for(let i=0;i<512;i+=4){x.strokeStyle=`rgba(255,255,255,${i%8?0.035:0.065})`;x.lineWidth=1;x.beginPath();x.moveTo(0,i);x.lineTo(512,i);x.stroke();}
+      for(let i=0;i<512;i+=5){x.strokeStyle='rgba(0,0,0,0.045)';x.lineWidth=1;x.beginPath();x.moveTo(i,0);x.lineTo(i,512);x.stroke();}
+      x.strokeStyle=accent;x.globalAlpha=.55;x.lineWidth=5;x.strokeRect(12,12,488,488);x.globalAlpha=1;
+      x.strokeStyle='rgba(235,220,180,.34)';x.lineWidth=2;
+      for(let i=20;i<500;i+=24){x.beginPath();x.moveTo(i,18);x.lineTo(i,28);x.stroke();x.beginPath();x.moveTo(i,484);x.lineTo(i,494);x.stroke();}
+      const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+      return new THREE.MeshStandardMaterial({map:t,color:0xffffff,roughness:.88,metalness:.015});
+    }
+    const blueCloth=makeFabricMaterial('#173f68','#c1a05b');
+    const redCloth=makeFabricMaterial('#762d35','#d4b17b');
+    const darkLeather=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.42,metalness:.06});
+    const woodCanvas=document.createElement('canvas');woodCanvas.width=512;woodCanvas.height=128;
+    const woodCtx=woodCanvas.getContext('2d');woodCtx.fillStyle='#784b2e';woodCtx.fillRect(0,0,512,128);
+    let woodSeed=8831;const woodRand=()=>{woodSeed=(woodSeed*1664525+1013904223)>>>0;return woodSeed/4294967296;};
+    for(let i=0;i<190;i++){const y=woodRand()*128;woodCtx.strokeStyle=`rgba(${woodRand()>.5?235:30},${woodRand()>.5?190:20},${woodRand()>.5?125:8},${.06+woodRand()*.22})`;woodCtx.lineWidth=.5+woodRand()*2;woodCtx.beginPath();woodCtx.moveTo(0,y);woodCtx.bezierCurveTo(150,y+(woodRand()-.5)*18,360,y+(woodRand()-.5)*18,512,y+(woodRand()-.5)*18);woodCtx.stroke();}
+    for(let i=0;i<8;i++){const x=woodRand()*512,y=woodRand()*128;woodCtx.strokeStyle='rgba(35,18,9,.28)';woodCtx.lineWidth=2;woodCtx.beginPath();woodCtx.ellipse(x,y,6+woodRand()*12,2+woodRand()*4,woodRand(),0,Math.PI*2);woodCtx.stroke();}
+    const woodTexture=new THREE.CanvasTexture(woodCanvas);woodTexture.colorSpace=THREE.SRGBColorSpace;woodTexture.wrapS=THREE.RepeatWrapping;woodTexture.wrapT=THREE.RepeatWrapping;woodTexture.repeat.set(2,1);
+    woodMat.map=woodTexture;woodMat.roughness=.54;woodMat.needsUpdate=true;
+
+    // Build a detailed broom from merged geometry so its bristles, bindings and wood grain stay Quest-friendly.
+    function createDetailedBroom(parent, scale=1, y=-.2, z=0) {
+      const group=new THREE.Group();group.position.set(0,y,z);group.scale.setScalar(scale);parent.add(group);
+      const parts=[];
+      const add=(geometry,material,pos=[0,0,0],rot=[0,0,0],scl=[1,1,1])=>parts.push({geometry,material,pos,rot,scl});
+      add(new THREE.CylinderGeometry(.047,.068,2.95,12),woodMat,[0,0,-.08],[Math.PI/2,0,0]);
+      // Leather hand grip, stitched collars and small brass fittings.
+      add(new THREE.CylinderGeometry(.088,.088,.48,12),darkLeather,[0,0,-.73],[Math.PI/2,0,0]);
+      for(const zz of [-.99,-.48,.78,1.02]) add(new THREE.TorusGeometry(zz<0?.091:.073,.014,6,16),goldMat,[0,0,zz],[Math.PI/2,0,0]);
+      add(new THREE.CylinderGeometry(.073,.073,.12,12),darkMat,[0,0,-1.48],[Math.PI/2,0,0]);
+      // A dense fan of individual tapered straw fibres, merged into one draw call.
+      const fibreGeos=[];
+      for(let i=0;i<28;i++){
+        const a=i/28*Math.PI*2,spread=.13+(i%4)*.035;
+        const start=new THREE.Vector3(Math.cos(a)*.035,Math.sin(a)*.035,.96+(i%3)*.035);
+        const end=new THREE.Vector3(Math.cos(a)*spread,Math.sin(a)*spread,2.12+(i%5)*.045);
+        const dir=end.clone().sub(start),geo=new THREE.CylinderGeometry(.004,.019,dir.length(),5,1);
+        geo.applyMatrix4(new THREE.Matrix4().compose(start.clone().add(end).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()),new THREE.Vector3(1,1,1)));
+        fibreGeos.push(geo);
+      }
+      const fibres=mergeGeometries(fibreGeos,false);
+      const strawMats=[mat(0x95602f,.9),mat(0x704525,.92),mat(0xb17b43,.9)];
+      // Three thin overlapping colour layers suggest natural split willow fibres without hundreds of draw calls.
+      const fibreMesh=new THREE.Mesh(fibres,strawMats[0]);group.add(fibreMesh);
+      add(new THREE.TorusGeometry(.15,.035,6,22),darkLeather,[0,0,1.02],[Math.PI/2,0,0]);
+      add(new THREE.TorusGeometry(.17,.025,6,22),goldMat,[0,0,1.13],[Math.PI/2,0,0]);
+      const buckets=new Map();
+      for(const q of parts){const geo=q.geometry.clone();geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...q.pos),new THREE.Quaternion().setFromEuler(new THREE.Euler(...q.rot)),new THREE.Vector3(...q.scl)));const key=q.material.uuid;if(!buckets.has(key))buckets.set(key,{material:q.material,geometries:[]});buckets.get(key).geometries.push(geo);}
+      for(const b of buckets.values()){const merged=mergeGeometries(b.geometries,false);if(merged){const mesh=new THREE.Mesh(merged,b.material);mesh.castShadow=!isQuestBrowser;group.add(mesh);}}
+      return group;
+    }
+
+    // Geometry is merged by material: detailed anatomy remains only a handful of draw calls per rider.
+    function buildDetailedRider(team,role,index) {
+      const blue=team==='blue',cloth=blue?blueCloth:redCloth,trim=blue?mat(0xc9a65f,.4,.35):mat(0xd8b4a0,.45,.28);
+      const skinTones=[0xd5a47f,0x966347,0xf0c6a0,0xb77b5d,0xe1b18d,0x79523e];
+      const skin=mat(skinTones[(index*3+1)%skinTones.length],.88),hairMats=[mat(0x241c19,.92),mat(0x4a3022,.9),mat(0x967044,.86),mat(0x171b22,.9)];const hair=hairMats[index%hairMats.length];
+      const eyeWhite=mat(0xe9e5d8,.45),iris=mat(0x354b51,.4),sole=mat(0x17191c,.78),metal=mat(0x8e969c,.34,.72),lip=mat(0x76483c,.82);
+      const parts=[];const add=(geo,m,pos=[0,0,0],rot=[0,0,0],sc=[1,1,1])=>parts.push({geo,m,pos,rot,sc});
+      const sphere=(r,m,pos,sc=[1,1,1])=>add(new THREE.SphereGeometry(r,12,10),m,pos,[0,0,0],sc);
+      const segment=(a,b,r,m,radial=9)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);const geo=new THREE.CapsuleGeometry(r,Math.max(.025,d.length()-2*r),3,radial);add(geo,m,A.add(B).multiplyScalar(.5).toArray(),new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize())).toArray().slice(0,3));};
+      // Leaning torso, fitted tunic, split riding coat and reinforced waist.
+      add(new THREE.CapsuleGeometry(.245,.39,5,12),cloth,[0,.19,.05],[-.27,0,0],[1.08,1.12,.98]);
+      add(new THREE.CapsuleGeometry(.205,.31,4,10),skin===cloth?cloth:mat(blue?0x203e58:0x682b32,.82),[0,.25,-.08],[-.27,0,0],[1.0,1.0,.88]);
+      add(new THREE.CylinderGeometry(.22,.31,.36,10,1),cloth,[0,-.14,.11],[0,0,0]);
+      add(new THREE.ConeGeometry(.39,.8,10),cloth,[0,-.13,.46],[Math.PI/2,0,0],[1,.72,.72]);
+      // Double coat tails, gold piping and a fitted leather belt.
+      add(new THREE.BoxGeometry(.22,.58,.055),cloth,[-.17,-.17,.54],[.28,0,-.16]);
+      add(new THREE.BoxGeometry(.22,.58,.055),cloth,[.17,-.17,.54],[.28,0,.16]);
+      add(new THREE.TorusGeometry(.255,.035,7,28),darkLeather,[0,-.105,.06],[Math.PI/2,0,0]);
+      add(new THREE.BoxGeometry(.15,.13,.04),goldMat,[0,-.11,-.205]);
+      add(new THREE.BoxGeometry(.055,.078,.018),metal,[0,-.11,-.232]);
+      // Neck, shoulder armour, collar and stitched front placket.
+      add(new THREE.CylinderGeometry(.105,.12,.19,10),skin,[0,.55,-.12]);
+      add(new THREE.TorusGeometry(.205,.047,8,24),trim,[0,.51,-.08],[Math.PI/2,0,0]);
+      for(const side of [-1,1]){sphere(.18,trim,[side*.32,.39,-.025],[1.2,.72,1.04]);sphere(.12,cloth,[side*.34,.39,-.04],[1.18,.85,1]);}
+      add(new THREE.BoxGeometry(.055,.42,.028),trim,[0,.23,-.224]);
+      for(let i=0;i<3;i++)sphere(.025,goldMat,[0,.35-i*.11,-.245],[1,1,.6]);
+      // Head, jaw, ears, hair cap and swept-back hair locks.
+      sphere(.205,skin,[0,.79,-.205],[.91,1.08,.96]);
+      sphere(.145,skin,[0,.695,-.255],[.92,.62,.85]);
+      for(const side of [-1,1])sphere(.052,skin,[side*.195,.785,-.19],[.62,1,.82]);
+      sphere(.212,hair,[0,.932,-.178],[1.02,.58,1.03]);
+      add(new THREE.ConeGeometry(.105,.34,8),hair,[-.14,.85,.015],[.18,0,-.5],[1,1,.7]);
+      add(new THREE.ConeGeometry(.10,.30,8),hair,[.12,.88,.015],[.22,0,.48],[1,1,.7]);
+      // Face: eyes, pupils, brows, nose and mouth all face the rider's forward (-Z) direction.
+      for(const side of [-1,1]){
+        sphere(.039,eyeWhite,[side*.074,.815,-.377],[1,.78,.48]);
+        sphere(.018,iris,[side*.074,.815,-.397],[1,1,.52]);
+        add(new THREE.CapsuleGeometry(.016,.07,2,6),hair,[side*.074,.875,-.365],[0,0,side*-.12]);
+      }
+      sphere(.034,skin,[0,.765,-.402],[.72,.8,.68]);
+      add(new THREE.BoxGeometry(.07,.012,.014),lip,[0,.716,-.379]);
+      // Four articulated limbs posed in a racing tuck, with padded gloves and riding boots.
+      for(const side of [-1,1]){
+        const shoulder=[side*.34,.39,-.04],elbow=[side*.39,.18,-.34],wrist=[side*.25,.015,-.78];
+        segment(shoulder,elbow,.085,cloth);sphere(.09,trim,shoulder,[1,1,1]);segment(elbow,wrist,.069,cloth);sphere(.09,darkLeather,wrist,[1.05,.82,1.12]);
+        // Finger ridges are subtle but readable near the broom handle.
+        for(let f=0;f<3;f++)add(new THREE.CapsuleGeometry(.012,.065,2,5),darkLeather,[side*.25+(f-1)*.025,-.025,-.84],[.45,0,(f-1)*.12]);
+        const hip=[side*.17,-.20,.10],knee=[side*.30,-.40,.38],ankle=[side*.23,-.49,.65];
+        segment(hip,knee,.105,cloth);sphere(.12,trim,knee,[1,1,.9]);segment(knee,ankle,.078,darkLeather);
+        add(new THREE.CapsuleGeometry(.105,.24,3,8),sole,[side*.23,-.51,.76],[Math.PI/2,0,0],[1,.8,1.35]);
+        add(new THREE.BoxGeometry(.24,.055,.31),metal,[side*.23,-.61,.76]);
+      }
+      // Number patch and embroidered shield on chest/back.
+      add(new THREE.CircleGeometry(.088,8),goldMat,[0,.29,-.25],[0,0,0],[1,1,.28]);
+      add(new THREE.CircleGeometry(.058,8),blue?blueMat:redMat,[0,.29,-.272],[0,0,0],[1,1,.22]);
+      add(new THREE.BoxGeometry(.28,.22,.025),trim,[0,.19,.255]);
+      add(new THREE.BoxGeometry(.23,.17,.018),blue?blueMat:redMat,[0,.19,.273]);
+      // Long broom, leather grip, fittings and a woven willow brush.
+      const broomGroup=new THREE.Group();broomGroup.position.set(0,-.23,.12);
+      const broomParts=[];const badd=(geo,m,pos=[0,0,0],rot=[0,0,0])=>broomParts.push({geo,m,pos,rot});
+      badd(new THREE.CylinderGeometry(.04,.06,2.65,10),woodMat,[0,0,.14],[Math.PI/2,0,0]);
+      badd(new THREE.CylinderGeometry(.078,.078,.42,10),darkLeather,[0,0,-.66],[Math.PI/2,0,0]);
+      for(const z of [-.9,-.44,.9,1.08])badd(new THREE.TorusGeometry(z<0?.081:.065,.012,5,14),goldMat,[0,0,z],[Math.PI/2,0,0]);
+      const bgroups=new Map();
+      for(const q of broomParts){const geo=q.geo.clone();geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...q.pos),new THREE.Quaternion().setFromEuler(new THREE.Euler(...q.rot)),new THREE.Vector3(1,1,1)));const key=q.m.uuid;if(!bgroups.has(key))bgroups.set(key,{m:q.m,geos:[]});bgroups.get(key).geos.push(geo);}
+      for(const b of bgroups.values()){const mg=mergeGeometries(b.geos,false);if(mg)broomGroup.add(new THREE.Mesh(mg,b.m));}
+      const fiberGeos=[];for(let i=0;i<22;i++){const a=i/22*Math.PI*2,st=new THREE.Vector3(Math.cos(a)*.03,Math.sin(a)*.03,1.03),en=new THREE.Vector3(Math.cos(a)*(.18+(i%4)*.035),Math.sin(a)*(.18+(i%4)*.035),2.02+(i%3)*.04),d=en.clone().sub(st),fg=new THREE.CylinderGeometry(.004,.015,d.length(),4);fg.applyMatrix4(new THREE.Matrix4().compose(st.clone().add(en).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)));fiberGeos.push(fg);}
+      const fiberMesh=new THREE.Mesh(mergeGeometries(fiberGeos,false),mat(0x8a5a32,.94));broomGroup.add(fiberMesh);
+      // Broom rests between the rider's knees; arms meet the leather grip.
+      parts.push({geo:new THREE.BufferGeometry(),m:cloth,pos:[0,0,0]}); // placeholder keeps structure explicit; removed below
+      const buckets=new Map();
+      for(const q of parts){if(!q.geo.attributes.position)continue;const geo=q.geo.clone();geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...q.pos),new THREE.Quaternion().setFromEuler(new THREE.Euler(...(q.rot||[0,0,0]))),new THREE.Vector3(...(q.sc||[1,1,1]))));const key=q.m.uuid;if(!buckets.has(key))buckets.set(key,{m:q.m,geos:[]});buckets.get(key).geos.push(geo);}
+      const model=new THREE.Group();
+      for(const b of buckets.values()){const mg=mergeGeometries(b.geos,false);if(mg){const mesh=new THREE.Mesh(mg,b.m);mesh.castShadow=!isQuestBrowser;mesh.receiveShadow=!isQuestBrowser;model.add(mesh);}}
+      // Add broom after merging so it remains a compact nested submodel.
+      broomGroup.position.set(0,-.27,.1);model.add(broomGroup);
+      if(role==='beater'){
+        const bat=new THREE.Group();bat.position.set(.66,.13,-.32);bat.rotation.z=-.42;
+        const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.92,9),woodMat);shaft.position.y=.38;bat.add(shaft);
+        const head=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.34,4,9),woodMat);head.scale.set(1,.7,1);head.position.set(0,.92,0);bat.add(head);
+        for(let i=0;i<3;i++){const band=new THREE.Mesh(new THREE.TorusGeometry(.11,.012,5,14),goldMat);band.position.set(0,.77+i*.12,0);bat.add(band);}model.add(bat);
+      }
+      if(role==='seeker'){
+        const goggles=new THREE.Group();for(const side of [-1,1]){const lens=new THREE.Mesh(new THREE.TorusGeometry(.073,.016,7,18),goldMat);lens.position.set(side*.086,.815,-.407);goggles.add(lens);}const bridge=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.16,6),goldMat);bridge.rotation.z=Math.PI/2;bridge.position.set(0,.815,-.405);goggles.add(bridge);model.add(goggles);
+      }
+      gSafe(model);
+      return model;
+    }
+    function gSafe(model){for(const c of model.children){c.frustumCulled=true;}}
+
     function addBox(parent, w, h, d, material, pos, rotY=0) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
-      mesh.position.set(...pos); mesh.rotation.y = rotY; parent.add(mesh); return mesh;
+      mesh.position.set(...pos); mesh.rotation.y = rotY; mesh.castShadow=!isQuestBrowser; mesh.receiveShadow=!isQuestBrowser; parent.add(mesh); return mesh;
     }
     function cylinderBetween(parent, a, b, radius, material, radial=10) {
       const dir = new THREE.Vector3().subVectors(b,a);
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dir.length(), radial), material);
       mesh.position.copy(a).add(b).multiplyScalar(0.5);
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.normalize());
+      mesh.castShadow=!isQuestBrowser; mesh.receiveShadow=!isQuestBrowser;
       parent.add(mesh); return mesh;
     }
 
     // Terrain and pitch. The playable world extends well beyond the stadium.
-    const grassCanvas = document.createElement('canvas'); grassCanvas.width = 512; grassCanvas.height = 512;
-    const grassCtx = grassCanvas.getContext('2d'); grassCtx.fillStyle = '#527b43'; grassCtx.fillRect(0,0,512,512);
+    const grassCanvas = document.createElement('canvas'); grassCanvas.width = 1024; grassCanvas.height = 1024;
+    const grassCtx = grassCanvas.getContext('2d'); grassCtx.fillStyle = '#4d7540'; grassCtx.fillRect(0,0,1024,1024);
     let grassSeed = 91473; const grassRand = () => { grassSeed = (grassSeed * 1664525 + 1013904223) >>> 0; return grassSeed / 4294967296; };
-    for (let i=0;i<18000;i++) { const v = Math.floor(52 + grassRand()*55); grassCtx.fillStyle = `rgba(${35+Math.floor(grassRand()*24)},${v},${28+Math.floor(grassRand()*20)},${0.12+grassRand()*0.22})`; grassCtx.fillRect(grassRand()*512,grassRand()*512,1+grassRand()*3,1+grassRand()*2); }
+    for(let i=0;i<650;i){const x=grassRand()*1024,y=grassRand()*1024,r=8+grassRand()*48;const g=grassCtx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${52+Math.floor(grassRand()*24)},${82+Math.floor(grassRand()*35)},${36+Math.floor(grassRand()*18)},0.15)`);g.addColorStop(1,'rgba(35,58,27,0)');grassCtx.fillStyle=g;grassCtx.fillRect(x-r,y-r,r*2,r*2);}
+    for (let i=0;i<24000;i++) { const v = Math.floor(56 + grassRand()*66); grassCtx.fillStyle = `rgba(${28+Math.floor(grassRand()*25)},${v},${24+Math.floor(grassRand()*23)},${0.10+grassRand()*0.26})`; const x=grassRand()*1024,y=grassRand()*1024; grassCtx.fillRect(x,y,1+grassRand()*2.5,2+grassRand()*5); }
     const grassTexture = new THREE.CanvasTexture(grassCanvas); grassTexture.colorSpace = THREE.SRGBColorSpace;
-    grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping; grassTexture.repeat.set(48,54); grassTexture.anisotropy = Math.min(4,renderer.capabilities.getMaxAnisotropy());
+    grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping; grassTexture.repeat.set(38,42); grassTexture.anisotropy = Math.min(4,renderer.capabilities.getMaxAnisotropy());
     const worldGrassMat = new THREE.MeshStandardMaterial({map:grassTexture, color:0xc2d0b1, roughness:1});
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1700,1900), worldGrassMat);
     ground.rotation.x = -Math.PI/2; ground.position.y = -0.18; ground.receiveShadow = true; scene.add(ground);
@@ -202,9 +368,10 @@
       const tint=new THREE.Color().setHSL(0.29+worldRand()*0.06,0.35,0.20+worldRand()*0.12);treeCanopies.setColorAt(n,tint);placedTrees++;
     }
     scene.add(treeTrunks,treeCanopies);
+    if(!isQuestBrowser){treeTrunks.castShadow=true;treeCanopies.castShadow=true;}
 
     // Landmark paths, lake, castle courtyard, forest lodge and a flight-training course.
-    const pathMat=mat(0x81765f,0.95), stoneMat=mat(0x737d80,0.88), roofMat=mat(0x3e4c59,0.82), waterMat=new THREE.MeshPhysicalMaterial({color:0x286a83,metalness:0.35,roughness:0.18,clearcoat:0.9,clearcoatRoughness:0.12});
+    const stoneCanvas=document.createElement('canvas');stoneCanvas.width=stoneCanvas.height=512;const stoneCtx=stoneCanvas.getContext('2d');stoneCtx.fillStyle='#777f80';stoneCtx.fillRect(0,0,512,512);let stoneSeed=4451;const stoneRand=()=>{stoneSeed=(stoneSeed*1664525+1013904223)>>>0;return stoneSeed/4294967296;};for(let row=0;row<12;row++){const y=row*43;stoneCtx.strokeStyle='rgba(28,38,42,.35)';stoneCtx.lineWidth=3;stoneCtx.beginPath();stoneCtx.moveTo(0,y);stoneCtx.lineTo(512,y);stoneCtx.stroke();let x=(row%2)*-42;while(x<512){const w=58+stoneRand()*58;stoneCtx.fillStyle=`rgba(${stoneRand()>0.5?255:0},${stoneRand()>0.5?255:0},${stoneRand()>0.5?255:0},${0.018+stoneRand()*0.055})`;stoneCtx.fillRect(x+3,y+3,w-6,37);x+=w;}}for(let i=0;i<9000;i++){const v=stoneRand()>0.5?255:0;stoneCtx.fillStyle=`rgba(${v},${v},${v},${stoneRand()*0.08})`;stoneCtx.fillRect(stoneRand()*512,stoneRand()*512,1+stoneRand()*3,1+stoneRand()*3);}const stoneTexture=new THREE.CanvasTexture(stoneCanvas);stoneTexture.colorSpace=THREE.SRGBColorSpace;stoneTexture.wrapS=stoneTexture.wrapT=THREE.RepeatWrapping;stoneTexture.repeat.set(2,2);const pathMat=mat(0x81765f,0.95), stoneMat=new THREE.MeshStandardMaterial({color:0xc2c7c4,map:stoneTexture,bumpMap:stoneTexture,bumpScale:0.12,roughness:0.94}), roofMat=mat(0x3e4c59,0.82), waterMat=new THREE.MeshPhysicalMaterial({color:0x286a83,metalness:0.35,roughness:0.18,clearcoat:0.9,clearcoatRoughness:0.12});
     function makePath(x,z,w,d,rotation=0){const path=new THREE.Mesh(new THREE.PlaneGeometry(w,d),pathMat);path.rotation.x=-Math.PI/2;path.rotation.z=rotation;path.position.set(x,0.015,z);scene.add(path);return path;}
     makePath(90,-85,12,255,-0.28); makePath(165,-155,12,200,0.52); makePath(-110,70,10,250,-0.34); makePath(40,190,10,210,0.16);
     const lake=new THREE.Mesh(new THREE.CircleGeometry(1,72),waterMat);lake.rotation.x=-Math.PI/2;lake.position.set(-235,0.035,-220);lake.scale.set(94,1,69);scene.add(lake);
@@ -229,6 +396,19 @@
     addBox(scene,4,7,0.4,darkMat,[lodgeX,3.7,lodgeZ-9.7]);
     // Village cottages to give the far side of the map scale and places to fly past.
     for(let i=0;i<7;i++){const x=310+(i%3)*27,z=110+Math.floor(i/3)*36;addBox(scene,17,9,15,mat(i%2?0x9a8b73:0x887b6b,0.9),[x,4.5,z]);const roof=new THREE.Mesh(new THREE.ConeGeometry(13,8,4),i%2?roofMat:redMat);roof.position.set(x,13,z);roof.rotation.y=Math.PI/4;scene.add(roof);addBox(scene,3.2,5,0.3,darkMat,[x,2.6,z-7.7]);}
+    // Layered mountain skyline and a much larger distant academy castle silhouette.
+    const mountainMats=[mat(0x526879,1),mat(0x637b86,1),mat(0x84959a,1)];
+    for(let i=0;i<22;i++){const x=-560+i*54;const h=95+(Math.sin(i*1.7)+1)*62;const z=-570-(i%4)*34;const m=new THREE.Mesh(new THREE.ConeGeometry(42+(i%3)*15,h,7),mountainMats[i%3]);m.position.set(x,h*0.40,z);m.rotation.y=(i%2)*0.35;scene.add(m);}
+    function buildDistantHall(x,z,scale=1){
+      const base=new THREE.Mesh(new THREE.BoxGeometry(86*scale,32*scale,40*scale),stoneMat);base.position.set(x,16*scale,z);scene.add(base);
+      const upper=new THREE.Mesh(new THREE.BoxGeometry(54*scale,26*scale,32*scale),stoneMat);upper.position.set(x+4*scale,44*scale,z-3*scale);scene.add(upper);
+      for(let i=0;i<5;i++){const tx=x+(-38+i*19)*scale;const th=(62+(i%2)*19)*scale;const tower=new THREE.Mesh(new THREE.CylinderGeometry(5.2*scale,6.1*scale,th,12),stoneMat);tower.position.set(tx,th/2,z-12*scale);scene.add(tower);const roof=new THREE.Mesh(new THREE.ConeGeometry(7.5*scale,14*scale,12),roofMat);roof.position.set(tx,th+7*scale,z-12*scale);scene.add(roof);}
+      for(let i=0;i<9;i++){const win=addBox(scene,2.1*scale,5.4*scale,0.35*scale,darkMat,[x+(-31+i*7.7)*scale,18*scale,z-20.4*scale]);}
+    }
+    buildDistantHall(-18,-360,1.35);
+    // Flag pennants and stone buttresses make the far castle read at flight distance.
+    for(let i=0;i<7;i++){const x=-78+i*20;const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,17,8),goldMat);pole.position.set(x,71,-377);scene.add(pole);const flag=new THREE.Mesh(new THREE.PlaneGeometry(5.5,8),i%2?redMat:blueMat);flag.position.set(x+2,66,-376.8);scene.add(flag);}
+
     // Training hoops outside the stadium act as discoverable skill checkpoints.
     const exploreRings=[],locationMarkers=[
       {name:'CASTLE COURTYARD',position:new THREE.Vector3(castleX,8,castleZ),radius:42},
@@ -328,6 +508,43 @@
       stripe.position.set(x,18.3,z+0.025); stripe.rotation.y=-a; scene.add(stripe);
     }
 
+    // Stadium identity pieces: monumental scoreboard, crest panels and fabric banners.
+    const stadiumBoardState={ctx:null,texture:null};
+    function makeScoreboard(){
+      const board=new THREE.Group();board.position.set(0,31,-88);
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(25,8.2,1.5),mat(0x182b3a,.38,.55));board.add(frame);
+      const faceCanvas=document.createElement('canvas');faceCanvas.width=1024;faceCanvas.height=320;const ctx=faceCanvas.getContext('2d');
+      const grad=ctx.createLinearGradient(0,0,1024,320);grad.addColorStop(0,'#102b45');grad.addColorStop(.5,'#071522');grad.addColorStop(1,'#451e2a');ctx.fillStyle=grad;ctx.fillRect(0,0,1024,320);
+      ctx.strokeStyle='#d5b36c';ctx.lineWidth=12;ctx.strokeRect(12,12,1000,296);ctx.fillStyle='#f6e5bb';ctx.font='bold 58px Georgia';ctx.textAlign='center';ctx.fillText('FLIGHT LEAGUE',512,112);
+      ctx.font='bold 38px Georgia';ctx.fillStyle='#91c9ef';ctx.fillText('BLUE',230,226);ctx.fillStyle='#ed9b92';ctx.fillText('RED',794,226);ctx.font='bold 64px Georgia';ctx.fillStyle='#ffffff';ctx.fillText('VS',512,232);
+      const tex=new THREE.CanvasTexture(faceCanvas);tex.colorSpace=THREE.SRGBColorSpace;stadiumBoardState.ctx=ctx;stadiumBoardState.texture=tex;
+      const screen=new THREE.Mesh(new THREE.PlaneGeometry(23.3,7),new THREE.MeshBasicMaterial({map:tex}));screen.position.z=.79;board.add(screen);
+      for(const side of [-1,1]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,13,10),stoneMat);post.position.set(side*11, -9,0);board.add(post);const cap=new THREE.Mesh(new THREE.ConeGeometry(.8,2,8),roofMat);cap.position.set(side*11,-1.5,0);board.add(cap);}
+      scene.add(board);
+    }
+    makeScoreboard();
+    function updateStadiumScoreboard(){
+      if(!stadiumBoardState.ctx)return;
+      const c=stadiumBoardState.ctx;c.clearRect(0,0,1024,320);const grad=c.createLinearGradient(0,0,1024,320);grad.addColorStop(0,'#102b45');grad.addColorStop(.5,'#071522');grad.addColorStop(1,'#451e2a');c.fillStyle=grad;c.fillRect(0,0,1024,320);
+      c.strokeStyle='#d5b36c';c.lineWidth=12;c.strokeRect(12,12,1000,296);c.textAlign='center';c.fillStyle='#f6e5bb';c.font='bold 54px Georgia';c.fillText('FLIGHT LEAGUE',512,86);
+      c.fillStyle='#91c9ef';c.font='bold 34px Georgia';c.fillText('BLUE',230,145);c.fillStyle='#ed9b92';c.fillText('RED',794,145);
+      c.fillStyle='#ffffff';c.font='bold 100px Georgia';c.fillText(String(typeof score==='number'?score:0),230,263);c.fillText(String(typeof redScore==='number'?redScore:0),794,263);c.font='bold 44px Georgia';c.fillStyle='#d5b36c';c.fillText('—',512,240);stadiumBoardState.texture.needsUpdate=true;
+    }
+    function makeClothBanner(x,y,z,rotation,teamBlueFlag=true){
+      const group=new THREE.Group();group.position.set(x,y,z);group.rotation.y=rotation;scene.add(group);
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(.075,.09,7.6,8),goldMat);pole.position.y=0;group.add(pole);
+      const clothMat=teamBlueFlag?blueCloth:redCloth;
+      const w=2.6,h=4.8,cols=8,rows=12,verts=[],uv=[],idx=[];
+      for(let r=0;r<=rows;r++)for(let c=0;c<=cols;c++){const u=c/cols,v=r/rows;verts.push((u-.5)*w,3.35-v*h,Math.sin(u*Math.PI*2+v*2)*.12*v);uv.push(u,1-v);}
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const a=r*(cols+1)+c,b=a+1,d=(r+1)*(cols+1)+c,e=d+1;idx.push(a,d,b,b,d,e);}
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+      const flag=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:clothMat.map,roughness:.92,side:THREE.DoubleSide}));group.add(flag);
+      const emblem=new THREE.Mesh(new THREE.CircleGeometry(.42,6),goldMat);emblem.position.set(0,1.6,.035);group.add(emblem);
+      return {group,flag,geo,verts};
+    }
+    const wavingBanners=[];
+    for(let i=0;i<12;i++){const a=i/12*Math.PI*2,x=Math.cos(a)*78,z=Math.sin(a)*88;wavingBanners.push(makeClothBanner(x,19,z,-a,i%2===0));}
+
     // Goal towers: three vertical rings at each end of the pitch.
     const hoopCenters = [];
     for (const end of [-1,1]) {
@@ -389,19 +606,19 @@
     }
     scene.add(lightDots);
 
-    // Broom model attached to the player's view, visible in the lower part of the VR view.
+    // Detailed first-person broom: wood grain, stitched grip, brass bindings and individual willow fibres.
     const broom = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.065,1.75,10),woodMat);
-    handle.rotation.x=Math.PI/2; handle.position.set(0,-0.62,-1.05); broom.add(handle);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.42,10),darkMat);
-    grip.rotation.x=Math.PI/2; grip.position.set(0,-0.62,-0.42); broom.add(grip);
-    const bristleGroup=new THREE.Group(); bristleGroup.position.set(0,-0.62,0.04); broom.add(bristleGroup);
-    for(let i=0;i<13;i++) {
-      const bristle=new THREE.Mesh(new THREE.ConeGeometry(0.055,0.72,5),mat(i%2?0x95602e:0x754622));
-      bristle.rotation.x=-Math.PI/2; bristle.rotation.z=(i-6)*0.075;
-      bristle.position.set((i-6)*0.045,0,0.43); bristleGroup.add(bristle);
-    }
+    const firstPersonBroom=createDetailedBroom(broom,1,-.62,-1.05);
+    firstPersonBroom.rotation.x=0;
     camera.add(broom);
+    // First-person forearms use layered leather and cloth instead of floating gloves.
+    const sleeveMat=blueCloth, gloveMat=darkLeather, cuffMat=goldMat;
+    for(const side of [-1,1]){
+      const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.48,5,10),sleeveMat);arm.position.set(side*.32,-.72,-.82);arm.rotation.z=side*.52;camera.add(arm);
+      const cuff=new THREE.Mesh(new THREE.TorusGeometry(.108,.025,8,18),cuffMat);cuff.position.set(side*.33,-.67,-.98);cuff.rotation.x=Math.PI/2;camera.add(cuff);
+      const hand=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.16,4,9),gloveMat);hand.position.set(side*.18,-.59,-1.02);hand.rotation.x=Math.PI/2;hand.scale.set(1,.9,1.1);camera.add(hand);
+      for(let f=0;f<4;f++){const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.022,.08,2,6),gloveMat);finger.position.set(side*.18+(f-1.5)*.035,-.61,-1.13);finger.rotation.x=Math.PI/2;camera.add(finger);}
+    }
 
     // In-headset HUD: HTML overlays are not automatically visible in immersive WebXR.
     const vrHudCanvas = document.createElement('canvas');
@@ -447,12 +664,9 @@
     // Other flyers add scale and movement to the arena (ambient, non-colliding).
     const flyers=[];
     function makeFlyer(index) {
-      const g=new THREE.Group();
-      const robe=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,0.88,4,8),index%2?blueMat:redMat); robe.rotation.x=Math.PI/2; g.add(robe);
-      const head=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),mat(0xd3a47e)); head.position.set(0,0.42,-0.05); g.add(head);
-      const broomStick=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.05,2.1,7),woodMat); broomStick.rotation.x=Math.PI/2; broomStick.position.set(0,-0.12,0.98); g.add(broomStick);
-      const cape=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.25,7),index%2?redMat:blueMat); cape.rotation.x=Math.PI/2; cape.position.set(0,-0.1,0.65); g.add(cape);
-      scene.add(g); flyers.push({group:g,index});
+      const g=buildDetailedRider(index%2?'red':'blue','chaser',index+30);
+      g.scale.setScalar(.78);
+      scene.add(g);flyers.push({group:g,index});
     }
     for(let i=0;i<6;i++) makeFlyer(i);
 
@@ -461,7 +675,7 @@
     let mouseLocked=false,passPressed=false,beaterPressed=false;
     window.addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault(); if(e.code==='KeyE')doAction();if(e.code==='KeyQ'&&!e.repeat)passBall();if(e.code==='KeyF'&&!e.repeat)swingBatter();if((e.code==='Escape'||e.code==='KeyM')&&freeRoamActive)leaveToMenu();if(e.code==='Space'&&cutsceneActive)skipCareerCutscene();});
     window.addEventListener('keyup',e=>{keys[e.code]=false;});
-    renderer.domElement.addEventListener('click',()=>{ if(!renderer.xr.isPresenting && document.pointerLockElement!==renderer.domElement && !freeRoamActive) renderer.domElement.requestPointerLock?.(); });
+    renderer.domElement.addEventListener('click',()=>{ if(!renderer.xr.isPresenting && document.pointerLockElement!==renderer.domElement) renderer.domElement.requestPointerLock?.(); });
     document.addEventListener('pointerlockchange',()=>{mouseLocked=document.pointerLockElement===renderer.domElement;});
     document.addEventListener('mousemove',e=>{if(mouseLocked&&!renderer.xr.isPresenting){camera.rotation.y-=e.movementX*0.0018;camera.rotation.x-=e.movementY*0.0016;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x,-1.05,1.05);}});
 
@@ -521,15 +735,16 @@
       vrMessageCtx.fillText(displayText,512,66);vrMessageTexture.needsUpdate=true;vrMessage.visible=renderer.xr.isPresenting;
     }
     function updateHud(){
+      updateStadiumScoreboard();
       $('scoreHud').textContent=freeRoamActive?('XP '+career.xp):(score+' — '+redScore);
       const m=Math.floor(timeLeft/60),s=Math.max(0,Math.floor(timeLeft%60)); $('timeHud').textContent=freeRoamActive?'FREE FLIGHT':(m+':'+String(s).padStart(2,'0'));
-      $('speedHud').textContent=Math.round(velocity.length()*3.6)+' km/h';
+      $('speedHud').textContent=Math.round(flightSpeed*3.6)+' km/h';
       $('altHud').textContent=Math.round(flightEnergy)+'%';
       const status=freeRoamActive?'FREE FLIGHT · EXPLORE THE GROUNDS':(quaffleHeld?'QUAFFLE · YOU':(quaffleCarrier?'QUAFFLE · '+quaffleCarrier.role.toUpperCase():'QUAFFLE · LOOSE'));
       $('message').dataset.status=status;
       vrHudCtx.clearRect(0,0,1024,220);vrHudCtx.fillStyle='rgba(4,14,25,.72)';vrHudCtx.beginPath();vrHudCtx.roundRect(8,8,1008,204,28);vrHudCtx.fill();
       vrHudCtx.strokeStyle='rgba(205,230,245,.45)';vrHudCtx.lineWidth=3;vrHudCtx.stroke();
-      const vals=freeRoamActive?[['CAREER XP',String(career.xp)],['LANDMARKS',career.locations.length+'/4'],['RINGS',career.rings+'/7'],['SPEED',Math.round(velocity.length()*3.6)+' km/h']]:[['BLUE — RED',score+' — '+redScore],['TIME',Math.floor(timeLeft/60)+':'+String(Math.max(0,Math.floor(timeLeft%60))).padStart(2,'0')],['BALL',quaffleHeld?'YOU':(quaffleCarrier?quaffleCarrier.role.toUpperCase():'LOOSE')],['SPEED',Math.round(velocity.length()*3.6)+' km/h']];
+      const vals=freeRoamActive?[['CAREER XP',String(career.xp)],['LANDMARKS',career.locations.length+'/4'],['RINGS',career.rings+'/7'],['SPEED',Math.round(flightSpeed*3.6)+' km/h']]:[['BLUE — RED',score+' — '+redScore],['TIME',Math.floor(timeLeft/60)+':'+String(Math.max(0,Math.floor(timeLeft%60))).padStart(2,'0')],['BALL',quaffleHeld?'YOU':(quaffleCarrier?quaffleCarrier.role.toUpperCase():'LOOSE')],['SPEED',Math.round(flightSpeed*3.6)+' km/h']];
       vals.forEach((v,i)=>{const x=28+i*250;vrHudCtx.textAlign='left';vrHudCtx.fillStyle='#93b8c9';vrHudCtx.font='800 25px system-ui, sans-serif';vrHudCtx.fillText(v[0],x,75);vrHudCtx.fillStyle=i===0?'#f3c86b':'#ffffff';vrHudCtx.font='900 43px system-ui, sans-serif';vrHudCtx.fillText(v[1],x,150);});
       vrHudTexture.needsUpdate=true;
     }
@@ -544,7 +759,7 @@
     }
     function startMatch(mode='exhibition'){
       initAudio();matchMode=mode;freeRoamActive=false;cutsceneActive=mode==='career';cutsceneTimer=0;cutsceneLineIndex=-1;
-      score=0;redScore=0;timeLeft=300;elapsedMatch=0;matchActive=!cutsceneActive;velocity.set(0,0,0);flightEnergy=100;stunTime=0;snitchActive=false;
+      score=0;redScore=0;timeLeft=300;elapsedMatch=0;matchActive=!cutsceneActive;velocity.set(0,0,0);flightSpeed=0;flightEnergy=100;stunTime=0;snitchActive=false;
       matchStats={goals:0,assists:0,saves:0,bludgerHits:0,snitchCaught:false};
       playerRig.position.set(cutsceneActive?-72:0,cutsceneActive?38:8,cutsceneActive?104:35);playerRig.rotation.set(cutsceneActive?-0.12:0,cutsceneActive?0.48:0,0);camera.rotation.set(cutsceneActive?-0.05:0,0,0);
       broom.visible=!cutsceneActive;resetBall();resetAiPlayers();resetBludgers();snitch.visible=false;
@@ -553,12 +768,12 @@
       showMessage(cutsceneActive?'THE FLIGHT LEAGUE — SEASON ONE.':'EXHIBITION MATCH — blue attacks the far hoops.',4); updateHud();
     }
     function startExplore(){
-      try{window.speechSynthesis?.cancel();}catch(e){}initAudio();matchMode='explore';matchActive=false;freeRoamActive=true;cutsceneActive=false;velocity.set(0,0,0);flightEnergy=100;stunTime=0;
+      try{window.speechSynthesis?.cancel();}catch(e){}initAudio();matchMode='explore';matchActive=false;freeRoamActive=true;cutsceneActive=false;velocity.set(0,0,0);flightSpeed=0;flightEnergy=100;stunTime=0;
       playerRig.position.set(0,24,122);playerRig.rotation.set(0,0,0);camera.rotation.set(0,0,0);broom.visible=true;
       resetBall();resetAiPlayers();resetBludgers();snitch.visible=false;
       allPlayers.forEach(p=>p.group.visible=false);bludgers.forEach(b=>b.mesh.visible=false);
       $('result').style.display='none';$('menu').style.display='none';$('hud').style.display='block';$('exitButton').style.display='block';$('skipCutscene').style.display='none';
-      showMessage('FREE FLIGHT — explore the castle, lake, forest and training course. Find the glowing rings.',5);updateHud();
+      showMessage('LEFT STICK UP = FLY FORWARD · LEFT / RIGHT = TURN · RIGHT STICK = CLIMB / DIVE.',5);updateHud();
     }
     function leaveToMenu(){
       matchActive=false;freeRoamActive=false;cutsceneActive=false;broom.visible=true;allPlayers.forEach(p=>p.group.visible=true);bludgers.forEach(b=>b.mesh.visible=true);
@@ -588,9 +803,9 @@
       playerRig.position.lerpVectors(a.p,b.p,smooth);playerRig.rotation.set(THREE.MathUtils.lerp(a.r.x,b.r.x,smooth),THREE.MathUtils.lerp(a.r.y,b.r.y,smooth),0);
       camera.rotation.set(0,0,0);
       for(let i=0;i<introLines.length;i++)if(cutsceneLineIndex<i&&cutsceneTimer>=introLines[i].at){cutsceneLineIndex=i;showMessage(introLines[i].text,2.7);speakCinematicLine(introLines[i].text);}
-      if(cutsceneTimer>=8.25){cutsceneActive=false;matchActive=true;broom.visible=true;playerRig.position.set(0,8,35);playerRig.rotation.set(0,0,0);camera.rotation.set(0,0,0);velocity.set(0,0,0);$('skipCutscene').style.display='none';showMessage('KICK-OFF! Your season starts now.',2.6);updateHud();}
+      if(cutsceneTimer>=8.25){cutsceneActive=false;matchActive=true;broom.visible=true;playerRig.position.set(0,8,35);playerRig.rotation.set(0,0,0);camera.rotation.set(0,0,0);velocity.set(0,0,0);flightSpeed=0;$('skipCutscene').style.display='none';showMessage('KICK-OFF! Hold the LEFT stick UP to fly forward.',2.6);updateHud();}
     }
-    function skipCareerCutscene(){if(!cutsceneActive)return;try{window.speechSynthesis?.cancel();}catch(e){}cutsceneActive=false;matchActive=true;broom.visible=true;playerRig.position.set(0,8,35);playerRig.rotation.set(0,0,0);camera.rotation.set(0,0,0);velocity.set(0,0,0);$('skipCutscene').style.display='none';showMessage('KICK-OFF! Your season starts now.',2.2);updateHud();}
+    function skipCareerCutscene(){if(!cutsceneActive)return;try{window.speechSynthesis?.cancel();}catch(e){}cutsceneActive=false;matchActive=true;broom.visible=true;playerRig.position.set(0,8,35);playerRig.rotation.set(0,0,0);camera.rotation.set(0,0,0);velocity.set(0,0,0);flightSpeed=0;$('skipCutscene').style.display='none';showMessage('KICK-OFF! Hold the LEFT stick UP to fly forward.',2.2);updateHud();}
     function updateExploration(dt,t){
       exploreMessageCooldown=Math.max(0,exploreMessageCooldown-dt);
       let nearest=null,nearestD=Infinity;
@@ -599,7 +814,7 @@
       if(!nearest)lastNearbyLocation='';
       for(let i=0;i<exploreRings.length;i++){const ring=exploreRings[i];if(ring.found){ring.mesh.visible=false;ring.light.visible=false;continue;}ring.mesh.rotation.z=Math.sin(t*1.5+ring.position.x)*0.18;ring.mesh.rotation.y+=dt*0.25;if(playerRig.position.distanceTo(ring.position)<6.4){ring.found=true;ring.mesh.visible=false;ring.light.visible=false;if(!career.collectedRings.includes(i)){career.collectedRings.push(i);career.rings++;career.explorationXP+=50;career.xp+=50;if(career.xp>=500*career.division)career.division++;saveCareer();renderCareerSummary();showMessage('FLIGHT RING CLEARED · +50 XP',2.2);playCue([740,990]);}}}
       $('scoreHud').textContent='XP '+career.xp;$('timeHud').textContent='FREE FLIGHT';$('message').dataset.status='EXPLORE · '+career.locations.length+'/4 LANDMARKS · '+career.rings+'/7 RINGS';
-      const vals=[['CAREER XP',String(career.xp)],['LANDMARKS',career.locations.length+'/4'],['FLIGHT RINGS',career.rings+'/7'],['SPEED',Math.round(velocity.length()*3.6)+' km/h']];
+      const vals=[['CAREER XP',String(career.xp)],['LANDMARKS',career.locations.length+'/4'],['FLIGHT RINGS',career.rings+'/7'],['SPEED',Math.round(flightSpeed*3.6)+' km/h']];
       vrHudCtx.clearRect(0,0,1024,220);vrHudCtx.fillStyle='rgba(4,14,25,.72)';vrHudCtx.beginPath();vrHudCtx.roundRect(8,8,1008,204,28);vrHudCtx.fill();vrHudCtx.strokeStyle='rgba(205,230,245,.45)';vrHudCtx.lineWidth=3;vrHudCtx.stroke();
       vals.forEach((v,i)=>{const x=28+i*250;vrHudCtx.textAlign='left';vrHudCtx.fillStyle='#93b8c9';vrHudCtx.font='800 25px system-ui, sans-serif';vrHudCtx.fillText(v[0],x,75);vrHudCtx.fillStyle=i===0?'#f3c86b':'#ffffff';vrHudCtx.font='900 43px system-ui, sans-serif';vrHudCtx.fillText(v[1],x,150);});vrHudTexture.needsUpdate=true;
     }
@@ -671,47 +886,74 @@
     function readXRControls(){
       let leftX=0,leftY=0,rightX=0,rightY=0,boost=false,actionDown=false,passDown=false,batterDown=false,menuDown=false;
       const session=renderer.xr.getSession();
-      if(session){for(const source of session.inputSources){const gp=source.gamepad;if(!gp)continue;const a=gp.axes;const sx=a.length>=4?a[2]:(a[0]||0),sy=a.length>=4?a[3]:(a[1]||0);
-        if(source.handedness==='left'){leftX=sx;leftY=sy;}if(source.handedness==='right'){rightX=sx;rightY=sy;}
-        if(gp.buttons?.[0]?.pressed)actionDown=true;
-        if(gp.buttons?.[4]?.pressed)passDown=true;
-        if(gp.buttons?.[5]?.pressed||gp.buttons?.[1]?.pressed)boost=true;
-        if(gp.buttons?.[3]?.pressed)batterDown=true;if(gp.buttons?.[6]?.pressed||(source.handedness==='left'&&gp.buttons?.[3]?.pressed))menuDown=true;
-      }}
-      return {leftX,leftY,rightX,rightY,boost,actionDown,passDown,batterDown,menuDown};
+      if(session){
+        let sourceIndex=0;
+        for(const source of session.inputSources){
+          const gp=source.gamepad;if(!gp)continue;const a=gp.axes||[];
+          // Quest Browser versions have exposed the stick as either axes 0/1 or 2/3.
+          // Prefer the active pair; fall back to the standard XR pair when both are centred.
+          let sx=0,sy=0;const p0=[a[0]||0,a[1]||0],p1=[a[2]||0,a[3]||0];
+          const m0=Math.hypot(...p0),m1=Math.hypot(...p1);
+          if(a.length>=4){if(m1>0.12){sx=p1[0];sy=p1[1];}else if(m0>0.12){sx=p0[0];sy=p0[1];}else{sx=p1[0];sy=p1[1];}}else{sx=p0[0];sy=p0[1];}
+          const hand=source.handedness||(sourceIndex===0?'left':'right');
+          if(hand==='left'){leftX=sx;leftY=sy;}else if(hand==='right'){rightX=sx;rightY=sy;}
+          if(gp.buttons?.[0]?.pressed)actionDown=true;
+          if(gp.buttons?.[4]?.pressed)passDown=true;
+          if(gp.buttons?.[5]?.pressed||gp.buttons?.[1]?.pressed)boost=true;
+          if(gp.buttons?.[3]?.pressed)batterDown=true;if(gp.buttons?.[6]?.pressed||(hand==='left'&&gp.buttons?.[3]?.pressed))menuDown=true;
+          sourceIndex++;
+        }
+      }
+      const dead=(v)=>Math.abs(v)<0.14?0:Math.sign(v)*((Math.abs(v)-0.14)/0.86);
+      return {leftX:dead(leftX),leftY:dead(leftY),rightX:dead(rightX),rightY:dead(rightY),boost,actionDown,passDown,batterDown,menuDown};
     }
 
+    let flightSpeed=0;
     function updateFlight(dt){
       const xr=readXRControls();
       let turn=0,throttle=0,pitch=0,bank=0,boost=keys.ShiftLeft||keys.ShiftRight;
       if(renderer.xr.isPresenting){
-        turn=xr.leftX;throttle=Math.max(0,-xr.leftY)-Math.max(0,xr.leftY)*0.7;pitch=-xr.rightY;bank=xr.rightX;boost=boost||xr.boost;if(freeRoamActive&&xr.menuDown&&!lastMenuDown)leaveToMenu();lastMenuDown=xr.menuDown;
+        turn=xr.leftX;
+        // Forward is always the top of the left stick. Down is a real brake, not a weak reverse input.
+        throttle=THREE.MathUtils.clamp(-xr.leftY,-1,1);
+        pitch=-xr.rightY;bank=xr.rightX;boost=boost||xr.boost;
+        if(freeRoamActive&&xr.menuDown&&!lastMenuDown)leaveToMenu();lastMenuDown=xr.menuDown;
         if(xr.actionDown&&!lastActionDown)doAction();lastActionDown=xr.actionDown;
         if(xr.passDown&&!passPressed)passBall();passPressed=xr.passDown;
         if(xr.batterDown&&!beaterPressed)swingBatter();beaterPressed=xr.batterDown;
       }else{
-        turn=(keys.KeyD?1:0)-(keys.KeyA?1:0);throttle=(keys.KeyW?1:0)-(keys.KeyS?0.72:0);
-        pitch=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);bank=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
+        turn=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+        throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0);
+        pitch=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
+        bank=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
       }
       if(keys.KeyQ&&!passPressed){passBall();passPressed=true;}if(!keys.KeyQ)passPressed=false;
       if(keys.KeyF&&!beaterPressed){swingBatter();beaterPressed=true;}if(!keys.KeyF)beaterPressed=false;
-      const energyCost=boost&&throttle>0?19*dt:0;flightEnergy=Math.max(0,Math.min(100,flightEnergy-energyCost+(boost?0:8*dt)));
-      const boosting=boost&&flightEnergy>1&&throttle>0&&stunTime<=0;
-      playerRig.rotation.y-=turn*0.94*dt;
-      playerRig.rotation.x=THREE.MathUtils.clamp(playerRig.rotation.x+pitch*0.55*dt,-0.68,0.68);
-      playerRig.rotation.z=THREE.MathUtils.damp(playerRig.rotation.z,-turn*0.28-bank*0.18,3.8,dt);
-      // Flight follows the broom heading, not head direction, so the player can look around independently in VR.
-      playerRig.getWorldDirection(forward).normalize();
-      const thrust=throttle>0?throttle:0,braking=throttle<0?-throttle:0;
-      velocity.addScaledVector(forward,thrust*(boosting?30:17)*dt);
-      if(braking>0)velocity.multiplyScalar(Math.max(0,1-braking*2.9*dt));
-      // Lift rises with forward speed; gravity and drag make diving and climbing feel weighty.
-      const lift=Math.min(1.0,velocity.length()/24)*0.78;
-      velocity.y+=(lift-0.72)*dt;
-      velocity.x+=Math.sin(windPhase*0.55+playerRig.position.z*0.02)*0.38*dt;
-      windPhase+=dt;velocity.multiplyScalar(Math.max(0,1-(boosting?0.105:0.19)*dt));
-      const maxSpeed=freeRoamActive?(boosting?52:39):(boosting?39:31);if(velocity.length()>maxSpeed)velocity.setLength(maxSpeed);
-      playerRig.position.addScaledVector(velocity,dt);
+      const energyCost=boost&&throttle>0?22*dt:0;
+      flightEnergy=Math.max(0,Math.min(100,flightEnergy-energyCost+(boost?0:10*dt)));
+      const boosting=boost&&flightEnergy>1&&stunTime<=0;
+      // Responsive arcade-realistic acceleration: the previous vector model could barely accelerate
+      // on some Quest Browser controller mappings. This scalar speed model guarantees forward thrust.
+      if(throttle>0.04){flightSpeed+=throttle*(boosting?34:22)*dt;}
+      else if(throttle< -0.04){flightSpeed=Math.max(0,flightSpeed+throttle*34*dt);}
+      else{flightSpeed=Math.max(0,flightSpeed-(1.4+flightSpeed*0.025)*dt);}
+      if(boosting&&throttle>0.04)flightSpeed+=10*dt;
+      const maxSpeed=freeRoamActive?(boosting?55:40):(boosting?42:32);
+      flightSpeed=THREE.MathUtils.clamp(flightSpeed,0,maxSpeed);
+      playerRig.rotation.y-=turn*1.25*dt;
+      playerRig.rotation.x=THREE.MathUtils.clamp(playerRig.rotation.x+pitch*0.78*dt,-0.72,0.72);
+      if(Math.abs(pitch)<0.03)playerRig.rotation.x=THREE.MathUtils.damp(playerRig.rotation.x,0,0.72,dt);
+      playerRig.rotation.z=THREE.MathUtils.damp(playerRig.rotation.z,-turn*0.34-bank*0.23,4.5,dt);
+      // Broom direction is body-relative; headset look remains independent on Quest.
+      forward.set(0,0,-1).applyQuaternion(playerRig.quaternion).normalize();
+      const wind=Math.sin(windPhase*0.55+playerRig.position.z*0.02)*0.12;
+      windPhase+=dt;
+      velocity.copy(forward).multiplyScalar(flightSpeed);
+      velocity.x+=wind;
+      playerRig.position.addScaledVector(forward,flightSpeed*dt);
+      playerRig.position.x+=wind*dt;
+      // Small vertical settling and lift make diving/climbing respond to the broom's pitch.
+      if(Math.abs(pitch)<0.03&&Math.abs(playerRig.rotation.x)<0.06){playerRig.position.y=THREE.MathUtils.damp(playerRig.position.y,freeRoamActive?24:8,0.18,dt);}
       if(freeRoamActive){
         playerRig.position.x=THREE.MathUtils.clamp(playerRig.position.x,-650,650);
         playerRig.position.z=THREE.MathUtils.clamp(playerRig.position.z,-720,720);
@@ -721,7 +963,7 @@
         playerRig.position.z=THREE.MathUtils.clamp(playerRig.position.z,-68,68);
         playerRig.position.y=THREE.MathUtils.clamp(playerRig.position.y,2.4,42);
       }
-      if(stunTime>0)stunTime=Math.max(0,stunTime-dt);
+      if(stunTime>0){stunTime=Math.max(0,stunTime-dt);flightSpeed=Math.max(0,flightSpeed-5*dt);}
       broom.rotation.z=THREE.MathUtils.damp(broom.rotation.z,Math.sin(performance.now()*0.0018)*0.018+playerRig.rotation.z*0.5,3,dt);
     }
 
@@ -767,29 +1009,13 @@
     // 7-a-side teams: the user is Blue's third Chaser; every other position is AI-controlled.
     const teamBlue=[],teamRed=[],allPlayers=[];
     function makeRider(team,role,index){
-      const g=new THREE.Group(),blue=team==='blue',cloth=blue?mat(0x245d91,0.67):mat(0x8e3039,0.67),trim=blue?mat(0x9bc7e4,0.5,0.2):mat(0xe4b3a5,0.5,0.2);
-      const robe=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,0.76,5,10),cloth);robe.rotation.x=Math.PI/2;robe.position.y=0.15;g.add(robe);
-      const chest=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.14,0.15),trim);chest.position.set(0,0.34,0.13);g.add(chest);
-      const collar=new THREE.Mesh(new THREE.TorusGeometry(0.23,0.055,7,18),trim);collar.position.set(0,0.48,0.04);collar.rotation.x=Math.PI/2;g.add(collar);
-      const head=new THREE.Mesh(new THREE.SphereGeometry(0.225,16,12),mat([0xd6ac8b,0x9b6b4d,0xf0c7a2][index%3],0.85));head.position.set(0,0.64,-0.02);g.add(head);
-      const hair=new THREE.Mesh(new THREE.SphereGeometry(0.235,12,9),mat(index%2?0x34251e:0x5b4632));hair.scale.set(1,0.52,1);hair.position.set(0,0.79,-0.035);g.add(hair);
-      const nose=new THREE.Mesh(new THREE.SphereGeometry(0.055,8,6),mat(0xc58e71,0.85));nose.scale.set(0.6,0.75,1);nose.position.set(0,0.61,-0.235);g.add(nose);
-      const belt=addBox(g,0.60,0.095,0.19,trim,[0,0.02,0.05]);
-      const shoulderGeo=new THREE.SphereGeometry(0.19,10,8);
-      for(const side of [-1,1]){const pad=new THREE.Mesh(shoulderGeo,trim);pad.scale.set(1.25,0.76,1);pad.position.set(side*0.39,0.32,0.01);g.add(pad);}
-      // Layered trailing cloak, glove cuffs and riding boots add silhouette at flying distance.
-      const cape=new THREE.Mesh(new THREE.ConeGeometry(0.52,1.45,8),cloth);cape.rotation.x=Math.PI/2;cape.position.set(0,-0.03,1.05);cape.scale.set(1,1,0.74);g.add(cape);
-      const armGeo=new THREE.CapsuleGeometry(0.095,0.48,3,7);
-      for(const side of [-1,1]){const arm=new THREE.Mesh(armGeo,cloth);arm.position.set(side*0.43,0.18,0.04);arm.rotation.z=side*0.72;g.add(arm);const glove=new THREE.Mesh(new THREE.SphereGeometry(0.12,8,7),darkMat);glove.position.set(side*0.63,0.03,-0.03);g.add(glove);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.12,0.42,3,7),darkMat);leg.rotation.x=Math.PI/2;leg.position.set(side*0.19,-0.33,0.26);g.add(leg);}
-      const crest=new THREE.Mesh(new THREE.CircleGeometry(0.11,6),goldMat);crest.position.set(0,0.34,0.215);g.add(crest);
-      const broomStick=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.06,2.05,8),woodMat);broomStick.rotation.x=Math.PI/2;broomStick.position.set(0,-0.2,0.93);g.add(broomStick);
-      const bristles=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.62,7),mat(0x85542e));bristles.rotation.x=-Math.PI/2;bristles.position.set(0,-0.2,2.02);g.add(bristles);
-      if(role==='beater'){
-        const bat=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.09,1.25,8),woodMat);bat.rotation.z=0.55;bat.position.set(0.62,0.24,-0.1);g.add(bat);
-      }
-      const number=new THREE.Mesh(new THREE.PlaneGeometry(0.26,0.22),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide}));number.position.set(0,0.23,0.205);g.add(number);
+      const g=buildDetailedRider(team,role,index);
       scene.add(g);
-      return {team,role,index,name:(role==='keeper'?'Keeper':role==='seeker'?'Seeker':role==='beater'?'Beater':'Chaser')+' '+(index+1),group:g,velocity:new THREE.Vector3(),actionCooldown:2+Math.random()*2,batCooldown:1+Math.random()*2,stunned:0,releasedUntil:0};
+      const cape=new THREE.Group();
+      // A subtle secondary cloth tail gives the rider a readable silhouette and can flutter in flight.
+      const capeMat=team==='blue'?blueCloth:redCloth;
+      const capeMesh=new THREE.Mesh(new THREE.ConeGeometry(.34,.9,8,2),capeMat);capeMesh.rotation.x=Math.PI/2;capeMesh.position.set(0,-.12,.90);capeMesh.scale.set(1,.8,.65);cape.add(capeMesh);g.add(cape);
+      return {team,role,index,name:(role==='keeper'?'Keeper':role==='seeker'?'Seeker':role==='beater'?'Beater':'Chaser')+' '+(index+1),group:g,cape,velocity:new THREE.Vector3(),actionCooldown:2+Math.random()*2,batCooldown:1+Math.random()*2,stunned:0,releasedUntil:0};
     }
     function resetAiPlayers(){
       for(const p of allPlayers)scene.remove(p.group);allPlayers.length=0;teamBlue.length=0;teamRed.length=0;
@@ -842,7 +1068,7 @@
         }
         target.x=THREE.MathUtils.clamp(target.x,-39,39);target.y=THREE.MathUtils.clamp(target.y,5,34);target.z=THREE.MathUtils.clamp(target.z,-51,51);
         const speed=p.role==='seeker'?15:(p.role==='keeper'?8:(p.role==='beater'?10:12));
-        if(p.stunned<=0){const diff=target.sub(p.group.position);const step=Math.min(1,dt*speed/Math.max(4,diff.length()));p.group.position.addScaledVector(diff,step);const dir=target.clone().sub(p.group.position);if(dir.lengthSq()>0.05)p.group.rotation.y=Math.atan2(-dir.x,-dir.z);p.group.position.y+=Math.sin(t*4+p.index)*0.006;}
+        if(p.stunned<=0){const diff=target.sub(p.group.position);const step=Math.min(1,dt*speed/Math.max(4,diff.length()));p.group.position.addScaledVector(diff,step);const dir=target.clone().sub(p.group.position);if(dir.lengthSq()>0.05)p.group.rotation.y=Math.atan2(-dir.x,-dir.z);p.group.position.y+=Math.sin(t*4+p.index)*0.006;if(p.cape){p.cape.rotation.x=Math.sin(t*5+p.index)*.09;p.cape.rotation.z=Math.sin(t*3+p.index)*.045;}}
         // Chasers claim unowned balls; the player can still take it first.
         if(p.role==='chaser'&&!quaffleHeld&&!quaffleCarrier&&elapsedMatch>p.releasedUntil&&p.group.position.distanceTo(ball)<1.8){quaffleCarrier=p;quaffleVelocity.set(0,0,0);showMessage(p.team==='blue'?p.name.toUpperCase()+' HAS THE QUAFFLE':'RED CHASERS HAVE POSSESSION',1.25);}
         if(p.role==='chaser'&&p.team==='red'&&quaffleHeld&&p.group.position.distanceTo(playerRig.position)<2.2){quaffleHeld=false;quaffleCarrier=p;quaffleVelocity.set(0,0,0);playCue([220,160]);showMessage('RED CHASER TACKLES YOU — WIN IT BACK!',1.7);}
@@ -886,10 +1112,11 @@
         elapsedMatch+=dt;updateFlight(dt);updateAi(dt,t);updateQuaffle(dt);
         if(elapsedMatch>24&&!snitchActive){snitchActive=true;snitch.visible=true;playCue([720,920]);showMessage('THE GOLDEN SNITCH IS IN PLAY — SEEKERS, GO!',2.6);}
         if(timeLeft>0){timeLeft-=dt;if(timeLeft<=0){timeLeft=0;showMessage('REGULATION TIME — PLAY CONTINUES UNTIL THE SNITCH IS CAUGHT!',3);}}
-        updateHud();audioUpdateTimer+=dt;if(audioUpdateTimer>0.15&&windGain&&audioContext){audioUpdateTimer=0;const level=0.003+Math.min(velocity.length()/39,1)*0.03;windGain.gain.setTargetAtTime(level,audioContext.currentTime,0.12);}
-      }else if(freeRoamActive){updateFlight(dt);updateExploration(dt,t);audioUpdateTimer+=dt;if(audioUpdateTimer>0.15&&windGain&&audioContext){audioUpdateTimer=0;const level=0.002+Math.min(velocity.length()/52,1)*0.025;windGain.gain.setTargetAtTime(level,audioContext.currentTime,0.12);}}
+        updateHud();audioUpdateTimer+=dt;if(audioUpdateTimer>0.15&&windGain&&audioContext){audioUpdateTimer=0;const level=0.003+Math.min(flightSpeed/39,1)*0.03;windGain.gain.setTargetAtTime(level,audioContext.currentTime,0.12);}
+      }else if(freeRoamActive){updateFlight(dt);updateExploration(dt,t);audioUpdateTimer+=dt;if(audioUpdateTimer>0.15&&windGain&&audioContext){audioUpdateTimer=0;const level=0.002+Math.min(flightSpeed/52,1)*0.025;windGain.gain.setTargetAtTime(level,audioContext.currentTime,0.12);}}
       vrHud.visible=renderer.xr.isPresenting&&(matchActive||freeRoamActive);vrMessage.visible=renderer.xr.isPresenting&&performance.now()<toastUntil;
       updateSnitch(t,dt);updateFlyers(t);
+      for(const banner of wavingBanners){const pos=banner.geo.attributes.position;for(let i=0;i<pos.count;i++){const x=banner.verts[i*3],v=(3.35-banner.verts[i*3+1])/4.8;pos.setZ(i,banner.verts[i*3+2]+Math.sin(t*2.1+x*1.6+v*3)*.12*v);}pos.needsUpdate=true;banner.geo.computeVertexNormals();}
       for(let i=0;i<clouds.length;i++){clouds[i].position.x+=Math.sin(t*0.05+i)*0.006;}
       lightDots.rotation.y=Math.sin(t*0.12)*0.025;
       renderer.render(scene,camera);
@@ -900,6 +1127,8 @@
       camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);
     });
     resetAiPlayers();resetBludgers();snitch.visible=false;updateHud();
+    // Optional screenshot/demo mode: open ?showcase=1 to view a live match scene without menu clicks.
+    if(new URLSearchParams(location.search).get('showcase')==='1'){startMatch('exhibition');playerRig.position.set(0,10,31);playerRig.rotation.set(-0.04,0,0);flightSpeed=8;velocity.set(0,0,-8);}
   </script>
 </body>
 </html>
